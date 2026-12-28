@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mess Meal Manager BD — Meal, Bazar &amp; Monthly Hisab</title>
+<meta name="description" content="Bangladesh mess/hostel meal and bazar manager: daily meals, guest meals, bazar, shared costs, deposits, meal rate and monthly settlement in Taka.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar no-print">
+  <div class="wrap topbar-inner">
+    <div>
+      <h1>🍛 Mess Meal Manager <span class="bd">BD</span></h1>
+      <p class="tagline">Daily meals, bazar, shared costs &amp; monthly settlement — mess er hisab, ek jaygay.</p>
+    </div>
+    <div class="top-actions">
+      <label class="month-picker">Month
+        <input type="month" id="monthFilter">
+      </label>
+      <button type="button" id="exportBtn" class="btn btn-ghost">⬇ Export JSON</button>
+      <button type="button" id="importBtn" class="btn btn-ghost">⬆ Import JSON</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <button type="button" id="printBtn" class="btn btn-primary">🖨 Print report</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <p id="statusMsg" class="status no-print" role="status" aria-live="polite"></p>
+
+  <!-- Dashboard -->
+  <section class="stats" aria-label="Monthly dashboard">
+    <article class="stat"><span class="stat-label">Total meals</span><strong id="statMeals">0</strong><small id="statMembers">0 members</small></article>
+    <article class="stat"><span class="stat-label">Total bazar</span><strong id="statBazar">৳ 0.00</strong><small>market cost this month</small></article>
+    <article class="stat highlight"><span class="stat-label">Meal rate</span><strong id="statMealRate">৳ 0.00</strong><small>bazar ÷ total meals</small></article>
+    <article class="stat"><span class="stat-label">Shared costs</span><strong id="statShared">৳ 0.00</strong><small id="statSharedShare">৳ 0.00 each</small></article>
+    <article class="stat"><span class="stat-label">Total deposits</span><strong id="statDeposits">৳ 0.00</strong><small>collected this month</small></article>
+    <article class="stat"><span class="stat-label">Mess fund</span><strong id="statFund">৳ 0.00</strong><small id="statFundNote">deposits − bazar − shared</small></article>
+  </section>
+
+  <!-- Member summary + settlement (also the printable report core) -->
+  <section class="card" id="reportSection">
+    <div class="card-head">
+      <h2 id="reportTitle">Monthly hisab</h2>
+      <span class="hint no-print">Balance = deposit − meal cost − shared share. Positive = gets back, negative = pays.</span>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Member</th><th class="num">Meals</th><th class="num">Guest</th>
+            <th class="num">Meal cost</th><th class="num">Shared share</th>
+            <th class="num">Deposit</th><th class="num">Bazar done</th><th class="num">Balance</th>
+          </tr>
+        </thead>
+        <tbody id="summaryBody"></tbody>
+        <tfoot id="summaryFoot"></tfoot>
+      </table>
+    </div>
+    <h3 class="settlement-title">Settlement — ke kake koto dibe</h3>
+    <ul id="settlementList" class="settlement"></ul>
+    <p id="reportFoot" class="report-foot"></p>
+  </section>
+
+  <div class="grid no-print">
+    <!-- Members -->
+    <section class="card">
+      <div class="card-head"><h2>👥 Members</h2></div>
+      <form id="memberForm" class="form">
+        <input type="hidden" id="memberEditId">
+        <label>Name <input type="text" id="memberName" placeholder="e.g. Arif Hossain" required></label>
+        <label>Phone (optional) <input type="tel" id="memberPhone" placeholder="01XXXXXXXXX"></label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="memberSubmitBtn">Add member</button>
+          <button type="button" class="btn btn-ghost" id="memberCancelBtn" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <ul id="memberList" class="member-list"></ul>
+    </section>
+
+    <!-- Meals -->
+    <section class="card">
+      <div class="card-head"><h2>🍽 Daily meals</h2></div>
+      <form id="mealForm" class="form">
+        <input type="hidden" id="mealEditId">
+        <label>Member <select id="mealMember" required></select></label>
+        <label>Date <input type="date" id="mealDate" required></label>
+        <div class="meal-counts">
+          <label>Breakfast <input type="number" id="mealBreakfast" min="0" max="20" step="0.5" value="1"></label>
+          <label>Lunch <input type="number" id="mealLunch" min="0" max="20" step="0.5" value="1"></label>
+          <label>Dinner <input type="number" id="mealDinner" min="0" max="20" step="0.5" value="1"></label>
+          <label>Guest <input type="number" id="mealGuest" min="0" max="20" step="0.5" value="0"></label>
+        </div>
+        <p class="hint">Half meals allowed (0.5). Guest meals are charged to the host member.</p>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="mealSubmitBtn">Add meal entry</button>
+          <button type="button" class="btn btn-ghost" id="mealCancelBtn" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <label class="search">Search meals <input type="search" id="mealSearch" placeholder="member name or date…"></label>
+      <div class="table-scroll tall">
+        <table>
+          <thead><tr><th>Date</th><th>Member</th><th class="num">B</th><th class="num">L</th><th class="num">D</th><th class="num">Guest</th><th class="num">Total</th><th></th></tr></thead>
+          <tbody id="mealBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Bazar -->
+    <section class="card">
+      <div class="card-head"><h2>🛒 Bazar / market</h2></div>
+      <form id="bazarForm" class="form">
+        <input type="hidden" id="bazarEditId">
+        <label>Date <input type="date" id="bazarDate" required></label>
+        <label>Bought by <select id="bazarBuyer" required></select></label>
+        <label>Amount (৳) <input type="number" id="bazarAmount" min="0" step="0.01" placeholder="850" required></label>
+        <label>Items <input type="text" id="bazarItems" placeholder="Rice 5kg, dal, chicken, oil…"></label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="bazarSubmitBtn">Add bazar</button>
+          <button type="button" class="btn btn-ghost" id="bazarCancelBtn" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <label class="search">Search bazar <input type="search" id="bazarSearch" placeholder="items, buyer or date…"></label>
+      <div class="table-scroll tall">
+        <table>
+          <thead><tr><th>Date</th><th>Buyer</th><th>Items</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody id="bazarBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Shared costs -->
+    <section class="card">
+      <div class="card-head"><h2>🏠 Shared costs</h2><span class="hint">Split equally among all members</span></div>
+      <form id="sharedForm" class="form">
+        <input type="hidden" id="sharedEditId">
+        <label>Date <input type="date" id="sharedDate" required></label>
+        <label>Category
+          <select id="sharedCategory">
+            <option>Rent share</option><option>Gas</option><option>Wifi</option>
+            <option>Maid (bua)</option><option>Electricity</option><option>Water</option>
+            <option>Service charge</option><option>Other</option>
+          </select>
+        </label>
+        <label>Amount (৳) <input type="number" id="sharedAmount" min="0" step="0.01" placeholder="600" required></label>
+        <label>Note <input type="text" id="sharedNote" placeholder="optional note"></label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="sharedSubmitBtn">Add shared cost</button>
+          <button type="button" class="btn btn-ghost" id="sharedCancelBtn" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <label class="search">Search shared costs <input type="search" id="sharedSearch" placeholder="category or note…"></label>
+      <div class="table-scroll tall">
+        <table>
+          <thead><tr><th>Date</th><th>Category</th><th>Note</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody id="sharedBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Deposits -->
+    <section class="card">
+      <div class="card-head"><h2>💵 Deposits</h2></div>
+      <form id="depositForm" class="form">
+        <input type="hidden" id="depositEditId">
+        <label>Member <select id="depositMember" required></select></label>
+        <label>Date <input type="date" id="depositDate" required></label>
+        <label>Amount (৳) <input type="number" id="depositAmount" min="0" step="0.01" placeholder="3000" required></label>
+        <label>Note <input type="text" id="depositNote" placeholder="bKash / cash…"></label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="depositSubmitBtn">Add deposit</button>
+          <button type="button" class="btn btn-ghost" id="depositCancelBtn" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <label class="search">Search deposits <input type="search" id="depositSearch" placeholder="member, note or date…"></label>
+      <div class="table-scroll tall">
+        <table>
+          <thead><tr><th>Date</th><th>Member</th><th>Note</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody id="depositBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Data -->
+    <section class="card">
+      <div class="card-head"><h2>🗂 Data</h2></div>
+      <p class="hint">Everything is saved in your browser (localStorage) — nothing leaves this device.
+        Export a JSON backup before switching phones, and import it on the new one.</p>
+      <div class="form-actions">
+        <button type="button" id="resetDemoBtn" class="btn btn-ghost">↺ Restore demo data</button>
+        <button type="button" id="clearBtn" class="btn btn-danger">🗑 Clear all data</button>
+      </div>
+      <h3 class="settlement-title">How the hisab works</h3>
+      <ul class="howto">
+        <li><strong>Meal rate</strong> = total bazar ÷ total meals (guest meals included).</li>
+        <li><strong>Shared costs</strong> (rent share, gas, wifi, maid…) are split equally.</li>
+        <li><strong>Balance</strong> = deposit − meal cost − shared share.</li>
+        <li>Use the month picker (top) to see any month; print gives a clean monthly report.</li>
+      </ul>
+    </section>
+  </div>
+
+  <footer class="footer no-print">
+    Mess Meal Manager BD · Made for mess, hostel &amp; shared-flat life in Bangladesh · Data stays in your browser
+  </footer>
+</main>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
